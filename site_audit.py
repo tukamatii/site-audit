@@ -39,6 +39,7 @@ TTFB_FAIL_SECONDS = 2.0
 MAX_REDIRECTS = 5
 MAX_BODY_BYTES = 512 * 1024
 CMS_SCAN_BYTES = 256 * 1024
+MIN_COMPRESSIBLE_BYTES = 1024
 MAX_CELL_CHARS = 200
 META_TAG_RE = re.compile(r"<meta\b[^>]{0,2048}>", re.I)
 META_ATTR_RE = re.compile(r"""([a-zA-Z-]+)\s*=\s*(["'])([^"'<>]{0,200})\2""")
@@ -128,7 +129,7 @@ def detect_cms(headers: dict[str, str], body: bytes) -> str | None:
     return None
 
 
-def check_headers(report: Report, headers: dict[str, str], today: dt.date) -> None:
+def check_headers(report: Report, headers: dict[str, str], today: dt.date, body_size: int = MIN_COMPRESSIBLE_BYTES) -> None:
     powered_by = headers.get("x-powered-by", "")
     server = headers.get("server", "")
     php = php_version_status(powered_by, today) or php_version_status(server, today)
@@ -161,6 +162,8 @@ def check_headers(report: Report, headers: dict[str, str], today: dt.date) -> No
     encoding = headers.get("content-encoding", "")
     if encoding:
         report.add("Сжатие", encoding, OK)
+    elif body_size < MIN_COMPRESSIBLE_BYTES:
+        report.add("Сжатие", f"Ответ {body_size} байт, сжимать нечего", OK)
     else:
         report.add("Сжатие", "Ответ не сжат: страница грузится дольше", WARN)
 
@@ -297,7 +300,7 @@ def audit(host: str, timeout: float, user_agent: str | None) -> Report:
     else:
         report.add("Главная страница", f"HTTP {result.status}", OK)
     check_ttfb(report, result.ttfb)
-    check_headers(report, result.headers, now.date())
+    check_headers(report, result.headers, now.date(), len(result.body))
     cms = detect_cms(result.headers, result.body)
     if cms:
         has_version = bool(re.search(r"\d+\.\d+", cms))

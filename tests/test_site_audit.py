@@ -140,6 +140,12 @@ class HeadersTest(unittest.TestCase):
         })
         self.assertTrue(all(status == sa.OK for status in result.values()), result)
 
+    def test_small_body_needs_no_compression(self):
+        report = sa.Report("example.ru")
+        sa.check_headers(report, {}, TODAY, body_size=200)
+        status = {f.check: f.status for f in report.findings}["Сжатие"]
+        self.assertEqual(status, sa.OK)
+
     def test_bad_headers(self):
         result = self.statuses({"server": "Apache/2.4.41 (Ubuntu)", "x-powered-by": "PHP/7.4.3"})
         self.assertEqual(result["Версия PHP"], sa.FAIL)
